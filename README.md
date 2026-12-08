@@ -6,7 +6,7 @@ A REST API for hotel reservations. Hotels publish room types with a fixed number
 of rooms and a nightly base rate; guests search availability for a date range,
 get an itemised price quote and book. Bookings move through a small lifecycle
 (pending, confirmed, checked in, checked out, cancelled) with a cancellation
-policy applied automatically.
+policy applied automatically. After their stay, guests can review the hotel.
 
 ## Features
 
@@ -19,6 +19,10 @@ policy applied automatically.
   nights carry a weekend surcharge, long stays get a discount, and tax is added on top.
 - **Cancellation policy.** Pending bookings and cancellations made at least 48 hours
   before arrival are free; later cancellations are charged one average night.
+- **Verified reviews.** Only checked-out guests can review, once per booking, within
+  30 days of check-out, and only with the e-mail address used to book. Hotels get a
+  rating summary (average, star distribution, category scores), can reply publicly,
+  and moderators can hide reviews without deleting them.
 - **Consistent errors.** Every error is an RFC 9457 `application/problem+json` body;
   validation errors list each invalid field.
 - Search bookings by hotel, status, guest email and arrival date, with paging.
@@ -71,6 +75,13 @@ configured with `DATABASE_URL`, `DATABASE_USERNAME` and `DATABASE_PASSWORD`.
 | `POST` | `/api/bookings/{reference}/cancel` | Cancel (applies the fee policy) |
 | `POST` | `/api/bookings/{reference}/check-in` | Check in (from the arrival date) |
 | `POST` | `/api/bookings/{reference}/check-out` | Check out |
+| `POST` | `/api/bookings/{reference}/review` | Review a completed stay |
+| `GET` | `/api/bookings/{reference}/review` | The review for a booking |
+| `GET` | `/api/hotels/{id}/reviews?minRating=&sort=NEWEST\|HIGHEST\|LOWEST` | Published reviews |
+| `GET` | `/api/hotels/{id}/rating-summary` | Average, distribution, category scores |
+| `PUT` | `/api/reviews/{id}/reply` | Hotel's public reply |
+| `POST` | `/api/reviews/{id}/hide` | Hide a review (with a reason) |
+| `POST` | `/api/reviews/{id}/publish` | Show a hidden review again |
 
 ### Example
 
@@ -88,6 +99,12 @@ curl -s 'localhost:8080/api/hotels/1/availability?checkIn=2027-03-08&checkOut=20
 curl -s -X POST localhost:8080/api/bookings -H 'Content-Type: application/json' -d '{
   "roomTypeId": 1, "checkIn": "2027-03-08", "checkOut": "2027-03-11", "guests": 2,
   "guest": {"fullName": "Ana Lopez", "email": "ana@example.com"}
+}'
+
+# After check-out
+curl -s -X POST localhost:8080/api/bookings/BK1A2B3C4D/review -H 'Content-Type: application/json' -d '{
+  "guestEmail": "ana@example.com", "rating": 5, "cleanliness": 5, "service": 4,
+  "title": "Great view", "body": "Quiet room, friendly staff."
 }'
 ```
 
@@ -113,6 +130,7 @@ Error example:
 | `booking.long-stay-discount` | `0.10` | Long-stay discount |
 | `booking.free-cancellation-hours` | `48` | Free cancellation window before arrival |
 | `booking.max-stay-nights` | `30` | Longest bookable stay |
+| `reviews.window-days` | `30` | Days after check-out during which a review can be written |
 
 ## Project layout
 
@@ -122,6 +140,7 @@ src/main/java/io/github/pati97084/booking/
 ├── availability/   Night-by-night occupancy and availability search
 ├── pricing/        Price quotes
 ├── booking/        Reservations, lifecycle and search
+├── review/         Guest reviews, rating summaries and moderation
 ├── guest/          Guest records
 ├── common/         Shared exceptions and paging
 ├── config/         Settings, clock and OpenAPI metadata
@@ -134,8 +153,8 @@ src/main/java/io/github/pati97084/booking/
 mvn verify
 ```
 
-Unit tests cover pricing, occupancy, date rules and the booking service;
-`@WebMvcTest` tests cover the HTTP layer; an end-to-end test runs the full
+Unit tests cover pricing, occupancy, date rules, review eligibility and the booking
+service; `@WebMvcTest` tests cover the HTTP layer; end-to-end tests run the full
 application against H2 with the real Flyway migrations.
 
 ## License
