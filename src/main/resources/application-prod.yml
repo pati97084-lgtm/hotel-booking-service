@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/booking}
+    username: ${DATABASE_USERNAME:booking}
+    password: ${DATABASE_PASSWORD:booking}
+
+springdoc:
+  swagger-ui:
+    enabled: false
